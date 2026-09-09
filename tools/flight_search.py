@@ -71,15 +71,29 @@ def _extract_time(datetime_str: str) -> str:
         return "TBD"
 
 
-def _estimate_price(destination: str, airline: str, adults: int) -> dict:
+def _estimate_price(destination: str, airline: str, adults: int,
+                     target_price_per_person: float = None) -> dict:
     """
-    Estimate realistic flight price based on route and airline.
-    Adds slight random variation so each airline shows different price.
+    Estimate a realistic, DIFFERENTIATED flight price per airline.
+
+    When the caller supplies target_price_per_person (derived from the
+    traveller's own budget — see agents/researcher.py), that figure is the
+    anchor: the airline multiplier still spreads prices realistically
+    (Emirates/Qatar cost more than IndiGo, etc.) but the *scale* tracks what
+    the traveller actually asked to spend, instead of a fixed per-route
+    table that ignored their budget entirely. ROUTE_BASE_PRICES is used only
+    as a fallback when no budget context is available (e.g. the tool's own
+    __main__ CLI, or a $0/unset budget).
     """
-    base = ROUTE_BASE_PRICES.get(destination, 15000)
     multiplier = AIRLINE_MULTIPLIERS.get(airline, 1.1)
     variation = random.uniform(0.93, 1.07)
-    price_per_person = round(base * multiplier * variation / 100) * 100
+
+    if target_price_per_person and target_price_per_person > 0:
+        anchor = target_price_per_person
+    else:
+        anchor = ROUTE_BASE_PRICES.get(destination, 15000)
+
+    price_per_person = round(anchor * multiplier * variation / 100) * 100
     return {
         "price_per_person": price_per_person,
         "total_price": price_per_person * adults
@@ -119,10 +133,12 @@ def _get_stop_city(airline: str) -> str:
     return stops.get(airline, "Connecting hub")
 
 
-def search_flights(origin: str, destination: str, departure_date: str, adults: int = 2) -> list[dict]:
+def search_flights(origin: str, destination: str, departure_date: str, adults: int = 2,
+                    target_price_per_person: float = None) -> list[dict]:
     """
     Search for flights using Aviationstack API.
-    Returns flight list with realistic differentiated pricing.
+    Returns flight list with realistic differentiated pricing, scaled to the
+    traveller's actual flight budget when target_price_per_person is given.
     """
     logger.info(f"Searching flights: {origin} → {destination} on {departure_date}")
 
@@ -135,13 +151,13 @@ def search_flights(origin: str, destination: str, departure_date: str, adults: i
                 "arr_iata":   destination,
                 "limit":      8
             },
-            timeout=10
+            timeout=6
         )
         data = response.json()
 
         if "data" not in data or not data["data"]:
             logger.warning("No flights from API — using mock data")
-            return _mock_flights(origin, destination, departure_date, adults)
+            return _mock_flights(origin, destination, departure_date, adults, target_price_per_person)
 
         flights = []
         seen_airlines = []
@@ -153,7 +169,7 @@ def search_flights(origin: str, destination: str, departure_date: str, adults: i
                 continue
             seen_airlines.append(airline)
 
-            pricing = _estimate_price(destination, airline, adults)
+            pricing = _estimate_price(destination, airline, adults, target_price_per_person)
 
             # extract proper departure and arrival times
             dep_scheduled = flight.get("departure", {}).get("scheduled", "")
@@ -179,7 +195,7 @@ def search_flights(origin: str, destination: str, departure_date: str, adults: i
                 break
 
         if not flights:
-            return _mock_flights(origin, destination, departure_date, adults)
+            return _mock_flights(origin, destination, departure_date, adults, target_price_per_person)
 
         # sort cheapest first
         flights.sort(key=lambda x: x["price_per_person"])
@@ -188,10 +204,11 @@ def search_flights(origin: str, destination: str, departure_date: str, adults: i
 
     except Exception as e:
         logger.error(f"Flight search failed: {e} — using mock")
-        return _mock_flights(origin, destination, departure_date, adults)
+        return _mock_flights(origin, destination, departure_date, adults, target_price_per_person)
 
 
-def _mock_flights(origin: str, destination: str, departure_date: str, adults: int) -> list[dict]:
+def _mock_flights(origin: str, destination: str, departure_date: str, adults: int,
+                   target_price_per_person: float = None) -> list[dict]:
     """Realistic mock flights when API fails or returns empty."""
     mock_airlines = [
         ("Air India",          "AI-131",  "01:20", "10:05"),
@@ -202,7 +219,7 @@ def _mock_flights(origin: str, destination: str, departure_date: str, adults: in
     ]
     flights = []
     for airline, fn, dep, arr in mock_airlines:
-        pricing = _estimate_price(destination, airline, adults)
+        pricing = _estimate_price(destination, airline, adults, target_price_per_person)
         flights.append({
             "airline":          airline,
             "flight_number":    fn,

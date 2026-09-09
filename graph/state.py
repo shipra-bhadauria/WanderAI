@@ -2,6 +2,7 @@
 from typing import TypedDict, Annotated, List, Optional
 from langgraph.graph.message import add_messages
 
+
 class TravelState(TypedDict):
 
     # --- INPUT ---
@@ -16,10 +17,11 @@ class TravelState(TypedDict):
     interests: List[str]              # ["museums", "food", "photography"]
 
     # --- PLANNER OUTPUT ---
-    sub_tasks: List[str]
-    cities: List[str]               # all cities in the trip             # list of research tasks
+    sub_tasks: List[str]              # list of research tasks
+    cities: List[str]                 # all cities in the trip
     destination_country: str          # "France"
     currency_code: str                # "EUR"
+    past_trip_note: str               # short note from RAG memory of similar past trips
 
     # --- RESEARCHER OUTPUT ---
     flights: List[dict]               # raw flight options
@@ -28,7 +30,7 @@ class TravelState(TypedDict):
     weather: List[dict]               # forecast per day
     exchange_rate: float              # 1 EUR = ₹91.2
     visa_info: dict                   # visa requirements
-    transport_options: List[dict]     # trains, cabs, metro
+    transport_options: List[dict]     # trains, cabs, metro, airport transfer estimates
 
     # --- OPTIMISER OUTPUT ---
     top_flights: List[dict]           # top 3 scored flights
@@ -53,3 +55,30 @@ class TravelState(TypedDict):
     messages: Annotated[list, add_messages]
     iteration: int                    # revision count
     errors: List[str]                 # non-fatal errors
+
+
+def make_initial_state(query: str, **overrides) -> TravelState:
+    """
+    Build a fresh TravelState with every field defaulted, so every entry
+    point (API routes, CLI scripts, tests) constructs the exact same shape
+    instead of hand-rolling a 30-key dict that can silently drift out of
+    sync. Pass any TravelState field as a keyword to override its default.
+    """
+    state: TravelState = {
+        "query": query,
+        "destination": "", "origin": "", "destination_country": "",
+        "currency_code": "", "departure_date": "", "return_date": "",
+        "budget": 50000.0, "travellers": 2, "travel_style": "comfort",
+        "interests": [], "sub_tasks": [], "cities": [],
+        "past_trip_note": "",
+        "flights": [], "hotels": [], "attractions": [],
+        "weather": [], "exchange_rate": 1.0, "visa_info": {},
+        "transport_options": [], "top_flights": [], "top_hotels": [],
+        "top_experiences": [], "budget_breakdown": {}, "score_chart_path": "",
+        "itinerary": "", "report_draft": "",
+        "hitl_status": "pending", "human_feedback": None,
+        "final_report": None, "booking_references": [],
+        "messages": [], "iteration": 0, "errors": []
+    }
+    state.update(overrides)
+    return state

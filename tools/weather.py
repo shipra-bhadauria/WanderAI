@@ -33,7 +33,7 @@ def _live_forecast(city: str, days: int, travel_dt: datetime) -> list[dict]:
         response = requests.get(
             "http://api.openweathermap.org/data/2.5/forecast",
             params={"q": city, "appid": settings.openweather_api_key, "units": "metric", "cnt": days * 8},
-            timeout=10
+            timeout=6
         )
         data = response.json()
 
@@ -71,7 +71,7 @@ def _tavily_weather(city: str, days: int, travel_dt: datetime) -> list[dict]:
                 "query": f"average weather {city} {month} temperature celsius",
                 "max_results": 3
             },
-            timeout=10
+            timeout=6
         )
         text = " ".join(r.get("content", "") for r in response.json().get("results", []))
         temps = [int(t) for t in re.findall(r'(\d+)\s*°C', text) if 0 <= int(t) <= 50]

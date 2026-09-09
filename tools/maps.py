@@ -32,7 +32,7 @@ def search_places(city: str, category: str, limit: int = 5) -> list[dict]:
                 "type": "city",
                 "limit": 1
             },
-            timeout=10
+            timeout=6
         )
         geo_data = geo_response.json()
         coords = geo_data["features"][0]["geometry"]["coordinates"]
@@ -47,11 +47,10 @@ def search_places(city: str, category: str, limit: int = 5) -> list[dict]:
                 "limit": limit,
                 "apiKey": settings.geoapify_api_key
             },
-            timeout=10
+            timeout=6
         )
         places_data = places_response.json()
 
-        print(f"DEBUG: {places_data}")
         places = []
         for feature in places_data.get("features", []):
             props = feature.get("properties", {})
@@ -66,7 +65,7 @@ def search_places(city: str, category: str, limit: int = 5) -> list[dict]:
             })
 
         logger.info(f"Found {len(places)} {category} in {city}")
-        return places
+        return places if places else _mock_places(city, category)
 
     except Exception as e:
         logger.error(f"Maps search failed: {e}")
@@ -85,7 +84,7 @@ def get_distance(origin: str, destination: str) -> dict:
             r = requests.get(
                 "https://api.geoapify.com/v1/geocode/search",
                 params={"text": place, "apiKey": settings.geoapify_api_key},
-                timeout=10
+                timeout=6
             )
             coords = r.json()["features"][0]["geometry"]["coordinates"]
             return coords[1], coords[0]  # lat, lon
@@ -101,7 +100,7 @@ def get_distance(origin: str, destination: str) -> dict:
                 "mode": "drive",
                 "apiKey": settings.geoapify_api_key
             },
-            timeout=10
+            timeout=6
         )
         route_data = route_response.json()
         props = route_data["features"][0]["properties"]
@@ -115,16 +114,21 @@ def get_distance(origin: str, destination: str) -> dict:
             "distance_km": distance_km,
             "duration_minutes": duration_min,
             "duration_text": f"{duration_min} min" if duration_min < 60 else f"{duration_min // 60}h {duration_min % 60}min",
-            "type": "distance"
+            "type": "distance",
+            "source": "live",
         }
 
     except Exception as e:
-        logger.error(f"Distance calculation failed: {e}")
-        return {"origin": origin, "destination": destination, "distance_km": 0, "duration_minutes": 30, "duration_text": "~30 min", "type": "distance"}
+        logger.warning(f"Distance calculation unavailable ({e}) — using estimate")
+        return {
+            "origin": origin, "destination": destination,
+            "distance_km": 0, "duration_minutes": 30, "duration_text": "~30 min",
+            "type": "distance", "source": "estimate",
+        }
 
 
 def _mock_places(city: str, category: str) -> list[dict]:
-    """Fallback mock places if API fails."""
+    """Fallback mock places if API fails or the API key isn't configured."""
     return [
         {"name": f"Top {category.title()} in {city}", "category": category, "city": city, "address": f"{city} city center", "lat": 0.0, "lon": 0.0, "type": "place"},
         {"name": f"Popular {category.title()} {city}", "category": category, "city": city, "address": f"{city} downtown", "lat": 0.0, "lon": 0.0, "type": "place"},

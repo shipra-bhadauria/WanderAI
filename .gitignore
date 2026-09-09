@@ -1,6 +1,7 @@
 # Environment
 .env
 venv/
+testenv/
 __pycache__/
 *.pyc
 .DS_Store
@@ -8,3 +9,6 @@ chroma_db/
 *.egg-info/
 dist/
 .pytest_cache/
+eval/eval_report.json
+.streamlit/secrets.toml
+.ruff_cache/

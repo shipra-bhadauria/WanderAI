@@ -1,18 +1,11 @@
 # agents/notifier.py
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, SystemMessage
-from loguru import logger
-from config import settings
-from graph.state import TravelState
 import random
 import string
 from datetime import datetime
 
-llm = ChatOpenAI(
-    model=settings.model_name,
-    api_key=settings.openai_api_key,
-    temperature=0.3
-)
+from loguru import logger
+
+from graph.state import TravelState, make_initial_state
 
 
 def _generate_ref(prefix: str) -> str:
@@ -21,15 +14,26 @@ def _generate_ref(prefix: str) -> str:
     return f"{prefix}-{''.join(random.choices(chars, k=8))}"
 
 
+def _trip_nights(state: TravelState) -> int:
+    try:
+        dep = datetime.strptime(state["departure_date"], "%Y-%m-%d")
+        ret = datetime.strptime(state["return_date"], "%Y-%m-%d")
+        return max((ret - dep).days, 1)
+    except Exception:
+        return 3
+
+
 def notifier_node(state: TravelState) -> TravelState:
     """
     Notifier agent — runs after human approves itinerary.
     Generates booking references, saves trip to memory,
     and produces final confirmation summary.
+    These booking_references are the single source of truth — the UI reads
+    them straight from state instead of re-generating its own.
     """
     logger.info("Notifier agent starting — generating confirmations...")
+    nights = _trip_nights(state)
 
-    # generate mock booking references
     booking_references = []
 
     # flight booking
@@ -50,9 +54,9 @@ def notifier_node(state: TravelState) -> TravelState:
         booking_references.append({
             "type": "Hotel",
             "provider": hotel.get("title", hotel.get("name", "Hotel")),
-            "details": f"{state['departure_date']} → {state['return_date']}",
+            "details": f"{state['departure_date']} → {state['return_date']} ({nights} nights)",
             "reference": _generate_ref("HTL"),
-            "amount": hotel.get("price_per_night", 5000) * 3,
+            "amount": hotel.get("price_per_night", 5000) * nights,
             "status": "Confirmed"
         })
 
@@ -141,38 +145,23 @@ if __name__ == "__main__":
     from agents.writer import writer_node
 
     query = input("Enter your travel request: ").strip()
+    state = make_initial_state(query)
 
-    initial_state = {
-        "query": query,
-        "destination": "", "origin": "", "destination_country": "",
-        "currency_code": "", "departure_date": "", "return_date": "",
-        "budget": 0, "travellers": 2, "travel_style": "comfort",
-        "interests": [], "sub_tasks": [], "cities": [],
-        "flights": [], "hotels": [], "attractions": [],
-        "weather": [], "exchange_rate": 1.0, "visa_info": {},
-        "transport_options": [], "top_flights": [], "top_hotels": [],
-        "top_experiences": [], "budget_breakdown": {}, "score_chart_path": "",
-        "itinerary": "", "report_draft": "",
-        "hitl_status": "pending", "human_feedback": None,
-        "final_report": None, "booking_references": [],
-        "messages": [], "iteration": 0, "errors": []
-    }
-
-    print("\n🔄 Planner..."); state = planner_node(initial_state)
+    print("\n🔄 Planner..."); state = planner_node(state)
     print(f"✅ {state['destination']}")
 
     print("\n🔄 Researcher..."); state = researcher_node(state)
     print(f"✅ {len(state['flights'])} flights found")
 
     print("\n🔄 Optimiser..."); state = optimiser_node(state)
-    print(f"✅ Options scored")
+    print("✅ Options scored")
 
     print("\n🔄 Writer..."); state = writer_node(state)
-    print(f"✅ Itinerary written")
+    print("✅ Itinerary written")
 
     print("\n🔄 Notifier..."); state = notifier_node(state)
 
-    print(f"\n✅ Trip confirmed!")
-    print(f"\nBooking references:")
+    print("\n✅ Trip confirmed!")
+    print("\nBooking references:")
     for b in state["booking_references"]:
         print(f"   {b['type']}: {b['reference']} — ₹{b['amount']:,}")

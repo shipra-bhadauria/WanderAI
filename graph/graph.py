@@ -1,8 +1,12 @@
 # graph/graph.py
+import uuid
+
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 from loguru import logger
-from graph.state import TravelState
+
+from config import settings
+from graph.state import TravelState, make_initial_state
 from graph.nodes import (
     run_planner,
     run_researcher,
@@ -17,7 +21,7 @@ from graph.nodes import (
 def build_graph():
     """
     Build the WanderAI LangGraph pipeline.
-    
+
     Flow:
     START → planner → researcher → optimiser → writer → hitl → notifier → END
                                                            ↑         |
@@ -73,30 +77,17 @@ wanderai_graph = build_graph()
 
 
 if __name__ == "__main__":
-    import uuid
-    from graph.state import TravelState
-
     query = input("Enter your travel request: ").strip()
+
+    if settings.demo_mode:
+        print("\n⚠️  Running in DEMO MODE — no OPENAI_API_KEY configured.")
+        print("   The pipeline will still run end-to-end using offline fallback logic.\n")
 
     # every conversation needs a unique thread_id
     thread_id = str(uuid.uuid4())
     config = {"configurable": {"thread_id": thread_id}}
 
-    initial_state = {
-        "query": query,
-        "destination": "", "origin": "", "destination_country": "",
-        "currency_code": "", "departure_date": "", "return_date": "",
-        "budget": 0, "travellers": 2, "travel_style": "comfort",
-        "interests": [], "sub_tasks": [], "cities": [],
-        "flights": [], "hotels": [], "attractions": [],
-        "weather": [], "exchange_rate": 1.0, "visa_info": {},
-        "transport_options": [], "top_flights": [], "top_hotels": [],
-        "top_experiences": [], "budget_breakdown": {}, "score_chart_path": "",
-        "itinerary": "", "report_draft": "",
-        "hitl_status": "pending", "human_feedback": None,
-        "final_report": None, "booking_references": [],
-        "messages": [], "iteration": 0, "errors": []
-    }
+    initial_state = make_initial_state(query, budget=0)
 
     print("\n🚀 Running WanderAI pipeline...\n")
 
@@ -118,7 +109,7 @@ if __name__ == "__main__":
         print(f"\nDestination: {current.get('destination')}")
         print(f"Dates: {current.get('departure_date')} → {current.get('return_date')}")
         print(f"Budget: ₹{current.get('budget'):,}")
-        print(f"\nItinerary preview:")
+        print("\nItinerary preview:")
         print(current.get("itinerary", "")[:500])
         print("\n...")
 
@@ -155,6 +146,6 @@ if __name__ == "__main__":
     print("\n" + "="*50)
     print("🎉 TRIP CONFIRMED!")
     print("="*50)
-    print(f"\nBooking references:")
+    print("\nBooking references:")
     for b in final.get("booking_references", []):
         print(f"  {b['type']}: {b['reference']} — ₹{b['amount']:,}")

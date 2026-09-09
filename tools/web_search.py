@@ -19,7 +19,7 @@ def search_web(query: str, max_results: int = 5) -> list[dict]:
                 "max_results": max_results,
                 "search_depth": "advanced"
             },
-            timeout=10
+            timeout=6
         )
         data = response.json()
 

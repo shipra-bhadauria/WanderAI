@@ -133,7 +133,7 @@ if __name__ == "__main__":
     nights = int(input("Number of nights: ").strip())
 
     allocation = allocate_budget(budget, travellers, nights)
-    print(f"\n✅ Budget breakdown:")
+    print("\n✅ Budget breakdown:")
     for k, v in allocation.items():
         print(f"   {k}: ₹{v:,}")
 
@@ -144,7 +144,7 @@ if __name__ == "__main__":
         {"airline": "Qatar", "flight_number": "QR-556", "price_per_person": 38000, "stops": 1},
     ]
 
-    print(f"\n✅ Scored flights:")
+    print("\n✅ Scored flights:")
     scored = score_flights(mock_flights, allocation["flights"])
     for f in scored:
         print(f"   {f['label']} — {f['airline']} ₹{f['price_per_person']:,} (score: {f['total_score']:.2f})")
